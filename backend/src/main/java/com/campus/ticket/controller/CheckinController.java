@@ -35,6 +35,14 @@ public class CheckinController {
             @PathVariable Long eventId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
+        if (startTime == null && endTime == null) {
+            endTime = LocalDateTime.now();
+            startTime = endTime.minusMonths(1);
+        } else if (startTime == null) {
+            startTime = endTime.minusMonths(1);
+        } else if (endTime == null) {
+            endTime = LocalDateTime.now();
+        }
         CheckinStatsDTO stats = checkinService.getCheckinStats(eventId, startTime, endTime);
         return ResponseEntity.ok(stats);
     }

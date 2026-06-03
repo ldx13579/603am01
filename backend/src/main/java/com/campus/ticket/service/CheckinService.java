@@ -11,7 +11,6 @@ import com.campus.ticket.repository.TicketTypeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,18 +27,18 @@ public class CheckinService {
     private final OrderRepository orderRepository;
     private final TicketTypeRepository ticketTypeRepository;
     private final CheckinCacheService cacheService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final MessageReliabilityService reliabilityService;
 
     public CheckinService(CheckinRecordRepository checkinRecordRepository,
                           OrderRepository orderRepository,
                           TicketTypeRepository ticketTypeRepository,
                           CheckinCacheService cacheService,
-                          SimpMessagingTemplate messagingTemplate) {
+                          MessageReliabilityService reliabilityService) {
         this.checkinRecordRepository = checkinRecordRepository;
         this.orderRepository = orderRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.cacheService = cacheService;
-        this.messagingTemplate = messagingTemplate;
+        this.reliabilityService = reliabilityService;
     }
 
     @Transactional
@@ -160,7 +159,7 @@ public class CheckinService {
             if (ticketType == null) return;
             Long eventId = ticketType.getEventId();
             CheckinStatsDTO stats = getCheckinStats(eventId);
-            messagingTemplate.convertAndSend("/topic/checkin-stats/" + eventId, stats);
+            reliabilityService.sendWithAck("/topic/checkin-stats/" + eventId, stats);
         } catch (Exception e) {
             log.warn("Failed to push WebSocket stats update: {}", e.getMessage());
         }
