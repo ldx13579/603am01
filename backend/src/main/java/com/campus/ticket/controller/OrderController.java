@@ -1,6 +1,7 @@
 package com.campus.ticket.controller;
 
 import com.campus.ticket.entity.Order;
+import com.campus.ticket.service.BlacklistService;
 import com.campus.ticket.service.OrderService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,15 +15,20 @@ import java.util.Optional;
 @RequestMapping("/api/orders")
 public class OrderController {
     private final OrderService orderService;
+    private final BlacklistService blacklistService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, BlacklistService blacklistService) {
         this.orderService = orderService;
+        this.blacklistService = blacklistService;
     }
 
     @PostMapping
     public ResponseEntity<?> createOrder(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         try {
             Long currentUserId = (Long) request.getAttribute("currentUserId");
+            if (blacklistService.isBlacklisted(currentUserId)) {
+                return ResponseEntity.status(403).body("您已被限制购票，请先完成验证");
+            }
             Long ticketTypeId = Long.valueOf(body.get("ticketTypeId").toString());
             Integer quantity = Integer.valueOf(body.get("quantity").toString());
             Order order = orderService.createOrder(currentUserId, ticketTypeId, quantity);

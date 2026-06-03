@@ -17,11 +17,12 @@
           <el-table-column label="下单时间" width="180">
             <template slot-scope="scope">{{ formatTime(scope.row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="220">
+          <el-table-column label="操作" width="280">
             <template slot-scope="scope">
               <el-button v-if="scope.row.status === 'PENDING'" type="warning" size="mini" @click="goPay(scope.row)">去支付</el-button>
               <el-button v-if="scope.row.status === 'PENDING'" type="danger" size="mini" @click="handleCancel(scope.row)">取消</el-button>
               <el-button v-if="scope.row.status === 'PAID'" type="success" size="mini" @click="showQr(scope.row)">查看二维码</el-button>
+              <el-button v-if="scope.row.status === 'PAID'" type="primary" size="mini" @click="openTransfer(scope.row)">转让</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -32,6 +33,24 @@
             <img :src="currentQr" alt="QR" style="width:200px;height:200px" />
             <p>订单号: {{ currentOrderNo }}</p>
           </div>
+        </el-dialog>
+
+        <el-dialog title="转让票" :visible.sync="transferVisible" width="400px">
+          <el-form :model="transferForm" label-width="80px">
+            <el-form-item label="订单号">
+              <span>{{ transferForm.orderNo }}</span>
+            </el-form-item>
+            <el-form-item label="原价">
+              <span>¥{{ transferForm.originalPrice }}</span>
+            </el-form-item>
+            <el-form-item label="转让价格">
+              <el-input-number v-model="transferForm.askingPrice" :min="0" :precision="2" :step="10"></el-input-number>
+            </el-form-item>
+          </el-form>
+          <span slot="footer">
+            <el-button @click="transferVisible = false">取消</el-button>
+            <el-button type="primary" @click="submitTransfer">确认挂牌</el-button>
+          </span>
         </el-dialog>
       </el-main>
     </el-container>
@@ -48,7 +67,14 @@ export default {
       orders: [],
       qrVisible: false,
       currentQr: '',
-      currentOrderNo: ''
+      currentOrderNo: '',
+      transferVisible: false,
+      transferForm: {
+        orderId: null,
+        orderNo: '',
+        originalPrice: 0,
+        askingPrice: 0
+      }
     }
   },
   created() {
@@ -79,12 +105,29 @@ export default {
       this.currentOrderNo = order.orderNo
       this.qrVisible = true
     },
+    openTransfer(order) {
+      this.transferForm.orderId = order.id
+      this.transferForm.orderNo = order.orderNo
+      this.transferForm.originalPrice = order.totalAmount
+      this.transferForm.askingPrice = Number(order.totalAmount)
+      this.transferVisible = true
+    },
+    async submitTransfer() {
+      try {
+        await api.createTransferListing(this.transferForm.orderId, this.transferForm.askingPrice)
+        this.$message.success('挂牌成功，已上架转让市场')
+        this.transferVisible = false
+        this.loadOrders()
+      } catch (e) {
+        this.$message.error(e.response ? e.response.data : '挂牌失败')
+      }
+    },
     getStatusType(status) {
-      const map = { PENDING: 'warning', PAID: 'success', TIMEOUT: 'danger', CANCELLED: 'info' }
+      const map = { PENDING: 'warning', PAID: 'success', TIMEOUT: 'danger', CANCELLED: 'info', TRANSFERRED: 'info' }
       return map[status] || 'info'
     },
     getStatusText(status) {
-      const map = { PENDING: '待支付', PAID: '已支付', TIMEOUT: '已超时', CANCELLED: '已取消' }
+      const map = { PENDING: '待支付', PAID: '已支付', TIMEOUT: '已超时', CANCELLED: '已取消', TRANSFERRED: '已转让' }
       return map[status] || status
     },
     formatTime(time) {

@@ -7,6 +7,8 @@
       <template v-if="user && user.role === 'BUYER'">
         <el-menu-item index="/events">活动列表</el-menu-item>
         <el-menu-item index="/my-orders">我的订单</el-menu-item>
+        <el-menu-item index="/transfer-market">转让市场</el-menu-item>
+        <el-menu-item index="/my-transfers">我的转让</el-menu-item>
       </template>
       <template v-if="user && user.role === 'ORGANIZER'">
         <el-menu-item index="/organizer/dashboard">活动管理</el-menu-item>

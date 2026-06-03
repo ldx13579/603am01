@@ -113,5 +113,29 @@ export default {
   },
   getCheckinStats(eventId) {
     return api.get(`/checkin/stats/${eventId}`)
+  },
+  getTransferMarket() {
+    return api.get('/transfer/market')
+  },
+  getMyTransfers() {
+    return api.get('/transfer/my')
+  },
+  createTransferListing(orderId, askingPrice) {
+    return api.post('/transfer/list', { orderId, askingPrice })
+  },
+  buyTransferListing(listingId) {
+    return api.post(`/transfer/buy/${listingId}`)
+  },
+  cancelTransferListing(listingId) {
+    return api.put(`/transfer/${listingId}/cancel`)
+  },
+  getBlacklistStatus() {
+    return api.get('/blacklist/status')
+  },
+  getCaptcha() {
+    return api.post('/blacklist/captcha')
+  },
+  verifyCaptcha(captchaId, answer) {
+    return api.post('/blacklist/verify', { captchaId, answer })
   }
 }

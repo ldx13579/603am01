@@ -21,13 +21,16 @@ public class OrderService {
     private final TicketTypeRepository ticketTypeRepository;
     private final EventRepository eventRepository;
     private final EmailService emailService;
+    private final BlacklistService blacklistService;
 
     public OrderService(OrderRepository orderRepository, TicketTypeRepository ticketTypeRepository,
-                        EventRepository eventRepository, EmailService emailService) {
+                        EventRepository eventRepository, EmailService emailService,
+                        BlacklistService blacklistService) {
         this.orderRepository = orderRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.eventRepository = eventRepository;
         this.emailService = emailService;
+        this.blacklistService = blacklistService;
     }
 
     @Transactional
@@ -88,6 +91,7 @@ public class OrderService {
             ticketTypeRepository.save(ticketType);
         }
 
+        blacklistService.recordCancellation(userId);
         sendCancelNotification(order, ticketType, "用户主动取消");
     }
 

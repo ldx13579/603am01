@@ -5,6 +5,8 @@ import EventList from '../views/buyer/EventList.vue'
 import EventDetail from '../views/buyer/EventDetail.vue'
 import MyOrders from '../views/buyer/MyOrders.vue'
 import Payment from '../views/buyer/Payment.vue'
+import TransferMarket from '../views/buyer/TransferMarket.vue'
+import MyTransfers from '../views/buyer/MyTransfers.vue'
 import Dashboard from '../views/organizer/Dashboard.vue'
 import EventForm from '../views/organizer/EventForm.vue'
 import EventManage from '../views/organizer/EventManage.vue'
@@ -20,6 +22,8 @@ const routes = [
   { path: '/events/:id', component: EventDetail },
   { path: '/my-orders', component: MyOrders },
   { path: '/payment/:orderNo', component: Payment },
+  { path: '/transfer-market', component: TransferMarket },
+  { path: '/my-transfers', component: MyTransfers },
   { path: '/organizer/dashboard', component: Dashboard },
   { path: '/organizer/event/create', component: EventForm },
   { path: '/organizer/event/:id/manage', component: EventManage },
