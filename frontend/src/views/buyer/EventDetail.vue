@@ -38,6 +38,22 @@
             <i class="el-icon-video-camera" style="font-size:48px"></i>
             <p>直播未开启</p>
           </div>
+          <!-- 随时可领取的优惠券入口 -->
+          <div class="coupon-banner" v-if="event.status === 'PUBLISHED'">
+            <div class="coupon-banner-inner">
+              <i class="el-icon-present" style="font-size:20px;color:#E6A23C;margin-right:8px"></i>
+              <span v-if="!couponClaimed">活动专属优惠券：满100减10元</span>
+              <span v-else style="color:#67C23A"><i class="el-icon-success"></i> 优惠券已领取</span>
+              <el-button
+                v-if="!couponClaimed"
+                type="warning"
+                size="mini"
+                @click="claimCoupon"
+                :loading="claimLoading"
+                style="margin-left:12px"
+              >立即领取</el-button>
+            </div>
+          </div>
         </el-card>
 
         <el-card style="margin-top:20px">
@@ -237,4 +253,6 @@ export default {
 .event-detail { padding: 20px; max-width: 900px; margin: 0 auto; }
 .live-stream-container { position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; }
 .live-stream-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.coupon-banner { margin-top: 15px; padding: 12px 16px; background: linear-gradient(135deg, #fff9e6, #fff3cd); border-radius: 8px; border: 1px solid #faecd8; }
+.coupon-banner-inner { display: flex; align-items: center; }
 </style>

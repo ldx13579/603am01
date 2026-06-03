@@ -46,8 +46,8 @@ spring:
 hardware:
   scanner:
     enabled: true
-    port: 9600
-    thread-pool-size: 4
+    ports: 9600,9601,9602
+    thread-pool-size: 8
 
 checkin:
   cache:
