@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class CheckinCacheService {
@@ -17,6 +19,13 @@ public class CheckinCacheService {
     private static final String DONE_KEY_PREFIX = "checkin:done:";
     private static final long ORDER_CACHE_TTL_HOURS = 24;
     private static final long LOCK_TTL_SECONDS = 10;
+    private static final int MAX_RETRY = 3;
+    private static final long RETRY_DELAY_MS = 500;
+
+    private static final int RATE_LIMIT_PERMITS = 50;
+    private static final long RATE_LIMIT_WINDOW_MS = 1000;
+    private final AtomicInteger dbFallbackCounter = new AtomicInteger(0);
+    private volatile long dbFallbackWindowStart = System.currentTimeMillis();
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -31,7 +40,27 @@ public class CheckinCacheService {
             String json = objectMapper.writeValueAsString(dto);
             redisTemplate.opsForValue().set(ORDER_KEY_PREFIX + orderNo, json, ORDER_CACHE_TTL_HOURS, TimeUnit.HOURS);
         } catch (Exception e) {
-            log.warn("Redis cacheOrderInfo failed for {}: {}", orderNo, e.getMessage());
+            log.warn("Redis cacheOrderInfo failed for {}, scheduling retry: {}", orderNo, e.getMessage());
+            retryCacheOrderInfo(orderNo, dto, 1);
+        }
+    }
+
+    @Async
+    public void retryCacheOrderInfo(String orderNo, OrderCacheDTO dto, int attempt) {
+        if (attempt > MAX_RETRY) {
+            log.error("Redis cacheOrderInfo exhausted {} retries for {}", MAX_RETRY, orderNo);
+            return;
+        }
+        try {
+            Thread.sleep(RETRY_DELAY_MS * attempt);
+            String json = objectMapper.writeValueAsString(dto);
+            redisTemplate.opsForValue().set(ORDER_KEY_PREFIX + orderNo, json, ORDER_CACHE_TTL_HOURS, TimeUnit.HOURS);
+            log.info("Redis cacheOrderInfo retry succeeded for {} on attempt {}", orderNo, attempt);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("Redis cacheOrderInfo retry {} failed for {}: {}", attempt, orderNo, e.getMessage());
+            retryCacheOrderInfo(orderNo, dto, attempt + 1);
         }
     }
 
@@ -81,5 +110,23 @@ public class CheckinCacheService {
         } catch (Exception e) {
             log.warn("Redis markCheckedIn failed for {}: {}", orderNo, e.getMessage());
         }
+    }
+
+    public boolean isRedisAvailable() {
+        try {
+            redisTemplate.hasKey("health:check");
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean allowDbFallback() {
+        long now = System.currentTimeMillis();
+        if (now - dbFallbackWindowStart > RATE_LIMIT_WINDOW_MS) {
+            dbFallbackWindowStart = now;
+            dbFallbackCounter.set(0);
+        }
+        return dbFallbackCounter.incrementAndGet() <= RATE_LIMIT_PERMITS;
     }
 }

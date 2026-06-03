@@ -3,9 +3,11 @@ package com.campus.ticket.controller;
 import com.campus.ticket.dto.CheckinStatsDTO;
 import com.campus.ticket.entity.CheckinRecord;
 import com.campus.ticket.service.CheckinService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @RestController
@@ -29,8 +31,11 @@ public class CheckinController {
     }
 
     @GetMapping("/stats/{eventId}")
-    public ResponseEntity<?> getCheckinStats(@PathVariable Long eventId) {
-        CheckinStatsDTO stats = checkinService.getCheckinStats(eventId);
+    public ResponseEntity<?> getCheckinStats(
+            @PathVariable Long eventId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
+        CheckinStatsDTO stats = checkinService.getCheckinStats(eventId, startTime, endTime);
         return ResponseEntity.ok(stats);
     }
 }

@@ -33,9 +33,9 @@
           <el-progress :percentage="checkinPercentage" :stroke-width="20" :text-inside="true" status="success"></el-progress>
         </el-card>
 
-        <div class="ws-status" :class="{ connected: wsConnected }">
+        <div class="ws-status" :class="{ connected: wsConnected, reconnecting: reconnecting }">
           <span class="dot"></span>
-          {{ wsConnected ? '实时连接中' : '未连接' }}
+          {{ wsConnected ? '实时连接中' : (reconnecting ? '重连中...' : '未连接') }}
         </div>
       </div>
     </el-card>
@@ -53,7 +53,9 @@ export default {
       events: [],
       selectedEventId: null,
       stats: { totalTickets: 0, checkedInCount: 0, notCheckedInCount: 0 },
-      wsConnected: false
+      wsConnected: false,
+      reconnecting: false,
+      lastMessageId: null
     }
   },
   computed: {
@@ -81,29 +83,43 @@ export default {
         this.$message.error('加载活动列表失败')
       }
     },
-    async connectWebSocket() {
-      try {
-        const user = JSON.parse(localStorage.getItem('user'))
-        const token = user ? user.token : null
-        await wsService.connect(token)
+    connectWebSocket() {
+      wsService.onConnectionChange = (connected) => {
+        this.wsConnected = connected
+        this.reconnecting = !connected && !wsService.intentionalDisconnect
+        if (connected && this.selectedEventId) {
+          this.subscribeStats()
+          this.fetchStats()
+        }
+      }
+      const user = JSON.parse(localStorage.getItem('user'))
+      const token = user ? user.token : null
+      wsService.connect(token).then(() => {
         this.wsConnected = true
         if (this.selectedEventId) {
           this.subscribeStats()
         }
-      } catch (e) {
+      }).catch(() => {
         this.wsConnected = false
-      }
+        this.reconnecting = true
+      })
     },
     subscribeStats() {
       const topic = '/topic/checkin-stats/' + this.selectedEventId
       wsService.subscribe(topic, (data) => {
+        if (this.lastMessageId && data.messageId && data.messageId <= this.lastMessageId) {
+          return
+        }
+        this.lastMessageId = data.messageId
         this.stats = data
+        wsService.clearAckTimeout(data.messageId)
       })
     },
     async onEventChange() {
       Object.keys(wsService.subscriptions).forEach(topic => {
         wsService.unsubscribe(topic)
       })
+      this.lastMessageId = null
       if (this.selectedEventId) {
         await this.fetchStats()
         if (this.wsConnected) {
@@ -135,4 +151,6 @@ export default {
 .ws-status { margin-top: 15px; font-size: 12px; color: #999; display: flex; align-items: center; }
 .ws-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; margin-right: 6px; }
 .ws-status.connected .dot { background: #67C23A; }
+.ws-status.reconnecting .dot { background: #E6A23C; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 </style>

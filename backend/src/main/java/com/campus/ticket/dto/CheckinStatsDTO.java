@@ -7,6 +7,8 @@ public class CheckinStatsDTO implements Serializable {
     private int totalTickets;
     private int checkedInCount;
     private int notCheckedInCount;
+    private long messageId;
+    private long timestamp;
 
     public CheckinStatsDTO() {}
 
@@ -15,6 +17,8 @@ public class CheckinStatsDTO implements Serializable {
         this.totalTickets = totalTickets;
         this.checkedInCount = checkedInCount;
         this.notCheckedInCount = totalTickets - checkedInCount;
+        this.messageId = System.nanoTime();
+        this.timestamp = System.currentTimeMillis();
     }
 
     public Long getEventId() { return eventId; }
@@ -25,4 +29,8 @@ public class CheckinStatsDTO implements Serializable {
     public void setCheckedInCount(int checkedInCount) { this.checkedInCount = checkedInCount; }
     public int getNotCheckedInCount() { return notCheckedInCount; }
     public void setNotCheckedInCount(int notCheckedInCount) { this.notCheckedInCount = notCheckedInCount; }
+    public long getMessageId() { return messageId; }
+    public void setMessageId(long messageId) { this.messageId = messageId; }
+    public long getTimestamp() { return timestamp; }
+    public void setTimestamp(long timestamp) { this.timestamp = timestamp; }
 }

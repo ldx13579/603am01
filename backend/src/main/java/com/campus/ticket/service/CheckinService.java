@@ -70,6 +70,9 @@ public class CheckinService {
                     throw new RuntimeException("订单不存在: " + orderNo);
                 }
             } else {
+                if (!cacheService.allowDbFallback()) {
+                    throw new RuntimeException("系统繁忙，请稍后再试");
+                }
                 order = orderRepository.findByOrderNo(orderNo)
                         .orElseThrow(() -> new RuntimeException("订单不存在: " + orderNo));
                 if (!"PAID".equals(order.getStatus())) {
@@ -107,6 +110,10 @@ public class CheckinService {
     }
 
     public CheckinStatsDTO getCheckinStats(Long eventId) {
+        return getCheckinStats(eventId, null, null);
+    }
+
+    public CheckinStatsDTO getCheckinStats(Long eventId, LocalDateTime startTime, LocalDateTime endTime) {
         List<TicketType> ticketTypes = ticketTypeRepository.findByEventId(eventId);
         if (ticketTypes.isEmpty()) {
             return new CheckinStatsDTO(eventId, 0, 0);
@@ -126,7 +133,13 @@ public class CheckinService {
         List<Long> orderIds = paidOrders.stream()
                 .map(Order::getId)
                 .collect(Collectors.toList());
-        long checkedIn = checkinRecordRepository.countByOrderIdIn(orderIds);
+
+        long checkedIn;
+        if (startTime != null && endTime != null) {
+            checkedIn = checkinRecordRepository.countByOrderIdInAndCheckinTimeBetween(orderIds, startTime, endTime);
+        } else {
+            checkedIn = checkinRecordRepository.countByOrderIdIn(orderIds);
+        }
 
         return new CheckinStatsDTO(eventId, totalTickets, (int) checkedIn);
     }
