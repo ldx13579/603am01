@@ -91,3 +91,13 @@ risk:
       purchase-cooldown-seconds: 300
       max-quantity-per-order: 1
       description: "极高风险: 需要高难度验证，购买间隔5分钟，单次限购1张"
+
+hardware:
+  scanner:
+    enabled: true
+    port: 9600
+    thread-pool-size: 4
+
+checkin:
+  cache:
+    enabled: true

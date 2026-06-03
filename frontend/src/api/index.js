@@ -152,5 +152,14 @@ export default {
   },
   markAllNotificationsRead() {
     return api.post('/notifications/mark-all-read')
+  },
+  claimCoupon(eventId) {
+    return api.post('/coupons/claim', { eventId })
+  },
+  getMyCoupons() {
+    return api.get('/coupons/my')
+  },
+  checkCouponAvailable(eventId) {
+    return api.get(`/coupons/available/${eventId}`)
   }
 }

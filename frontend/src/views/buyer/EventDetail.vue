@@ -17,6 +17,30 @@
         </el-card>
 
         <el-card style="margin-top:20px">
+          <div slot="header" style="display:flex;align-items:center;justify-content:space-between">
+            <span style="font-weight:bold">活动直播</span>
+            <div>
+              <el-tag v-if="liveStreamActive" type="danger" effect="dark" size="small">LIVE</el-tag>
+              <el-switch v-model="liveStreamActive" active-text="开启" inactive-text="关闭" style="margin-left:10px"></el-switch>
+            </div>
+          </div>
+          <div v-if="liveStreamActive" class="live-stream-container">
+            <iframe
+              width="100%"
+              height="400"
+              src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=0"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+            ></iframe>
+          </div>
+          <div v-else style="text-align:center;padding:60px 0;color:#999">
+            <i class="el-icon-video-camera" style="font-size:48px"></i>
+            <p>直播未开启</p>
+          </div>
+        </el-card>
+
+        <el-card style="margin-top:20px">
           <h3>选择票种</h3>
           <el-table :data="ticketTypes" style="width:100%">
             <el-table-column prop="name" label="票种名称"></el-table-column>
@@ -60,6 +84,21 @@
             <el-button type="primary" @click="submitVerify">提交验证</el-button>
           </span>
         </el-dialog>
+
+        <el-dialog title="直播专属优惠券" :visible.sync="showCouponPopup" width="380px">
+          <div style="text-align:center;padding:20px 0">
+            <i class="el-icon-present" style="font-size:56px;color:#E6A23C"></i>
+            <h3 style="margin:15px 0 5px">观看直播领取活动优惠券!</h3>
+            <p style="color:#666;font-size:14px">满100减10元 限时优惠</p>
+            <p v-if="couponClaimed" style="color:#67C23A;margin-top:10px">
+              <i class="el-icon-success"></i> 已领取
+            </p>
+          </div>
+          <span slot="footer" style="text-align:center;display:block">
+            <el-button v-if="!couponClaimed" type="warning" @click="claimCoupon" :loading="claimLoading">立即领取</el-button>
+            <el-button v-else @click="showCouponPopup = false">关闭</el-button>
+          </span>
+        </el-dialog>
       </el-main>
     </el-container>
   </div>
@@ -76,11 +115,29 @@ export default {
       ticketTypes: [],
       verifyVisible: false,
       captcha: null,
-      captchaAnswer: ''
+      captchaAnswer: '',
+      liveStreamActive: false,
+      showCouponPopup: false,
+      couponClaimed: false,
+      claimLoading: false,
+      couponTimer: null
+    }
+  },
+  watch: {
+    liveStreamActive(val) {
+      if (val) {
+        this.startCouponTimer()
+      } else {
+        this.stopCouponTimer()
+      }
     }
   },
   created() {
     this.loadEvent()
+    this.checkCouponStatus()
+  },
+  beforeDestroy() {
+    this.stopCouponTimer()
   },
   methods: {
     async loadEvent() {
@@ -89,6 +146,38 @@ export default {
       this.event = res.data
       const ticketRes = await api.getTicketTypes(id)
       this.ticketTypes = ticketRes.data.map(t => ({ ...t, buyCount: 1 }))
+    },
+    async checkCouponStatus() {
+      try {
+        const res = await api.checkCouponAvailable(this.$route.params.id)
+        this.couponClaimed = res.data.claimed
+      } catch (e) { /* ignore */ }
+    },
+    startCouponTimer() {
+      if (this.couponTimer) return
+      this.couponTimer = setTimeout(() => {
+        if (this.liveStreamActive && !this.couponClaimed) {
+          this.showCouponPopup = true
+        }
+      }, 60000)
+    },
+    stopCouponTimer() {
+      if (this.couponTimer) {
+        clearTimeout(this.couponTimer)
+        this.couponTimer = null
+      }
+    },
+    async claimCoupon() {
+      this.claimLoading = true
+      try {
+        await api.claimCoupon(this.$route.params.id)
+        this.couponClaimed = true
+        this.$message.success('优惠券领取成功!')
+      } catch (e) {
+        this.$message.error(e.response ? e.response.data : '领取失败')
+      } finally {
+        this.claimLoading = false
+      }
     },
     async buyTicket(ticket) {
       try {
@@ -146,4 +235,6 @@ export default {
 
 <style scoped>
 .event-detail { padding: 20px; max-width: 900px; margin: 0 auto; }
+.live-stream-container { position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; }
+.live-stream-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 </style>

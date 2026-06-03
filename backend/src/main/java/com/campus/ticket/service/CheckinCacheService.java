@@ -4,6 +4,7 @@ import com.campus.ticket.dto.OrderCacheDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,6 +38,9 @@ public class CheckinCacheService {
     private final AtomicLong circuitOpenedAt = new AtomicLong(0);
     private volatile boolean cacheAvailable = true;
 
+    @Value("${checkin.cache.enabled:true}")
+    private boolean cacheEnabled;
+
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
 
@@ -46,6 +50,7 @@ public class CheckinCacheService {
     }
 
     public boolean isCacheAvailable() {
+        if (!cacheEnabled) return false;
         if (!cacheAvailable) {
             long openedAt = circuitOpenedAt.get();
             if (System.currentTimeMillis() - openedAt > CIRCUIT_OPEN_DURATION_MS) {
