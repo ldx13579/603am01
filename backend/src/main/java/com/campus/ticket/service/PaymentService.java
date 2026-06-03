@@ -1,0 +1,58 @@
+package com.campus.ticket.service;
+
+import com.campus.ticket.entity.Order;
+import com.campus.ticket.entity.Event;
+import com.campus.ticket.entity.TicketType;
+import com.campus.ticket.repository.OrderRepository;
+import com.campus.ticket.repository.TicketTypeRepository;
+import com.campus.ticket.repository.EventRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+
+@Service
+public class PaymentService {
+    private final OrderRepository orderRepository;
+    private final QrCodeService qrCodeService;
+    private final EmailService emailService;
+    private final TicketTypeRepository ticketTypeRepository;
+    private final EventRepository eventRepository;
+
+    public PaymentService(OrderRepository orderRepository, QrCodeService qrCodeService,
+                          EmailService emailService, TicketTypeRepository ticketTypeRepository,
+                          EventRepository eventRepository) {
+        this.orderRepository = orderRepository;
+        this.qrCodeService = qrCodeService;
+        this.emailService = emailService;
+        this.ticketTypeRepository = ticketTypeRepository;
+        this.eventRepository = eventRepository;
+    }
+
+    @Transactional
+    public Order simulatePay(String orderNo) {
+        Order order = orderRepository.findByOrderNo(orderNo)
+                .orElseThrow(() -> new RuntimeException("订单不存在"));
+
+        if (!"PENDING".equals(order.getStatus())) {
+            throw new RuntimeException("订单状态异常，当前状态: " + order.getStatus());
+        }
+
+        order.setStatus("PAID");
+        order.setPaidAt(LocalDateTime.now());
+
+        String qrCode = qrCodeService.generateQrCode(order.getOrderNo());
+        order.setQrCode(qrCode);
+
+        orderRepository.save(order);
+
+        TicketType ticketType = ticketTypeRepository.findById(order.getTicketTypeId()).orElse(null);
+        Event event = null;
+        if (ticketType != null) {
+            event = eventRepository.findById(ticketType.getEventId()).orElse(null);
+        }
+        emailService.sendPaymentSuccessEmail(order, event, ticketType);
+
+        return order;
+    }
+}
