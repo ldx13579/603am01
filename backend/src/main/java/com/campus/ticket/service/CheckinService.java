@@ -28,21 +28,28 @@ public class CheckinService {
     private final TicketTypeRepository ticketTypeRepository;
     private final CheckinCacheService cacheService;
     private final MessageReliabilityService reliabilityService;
+    private final AuditService auditService;
 
     public CheckinService(CheckinRecordRepository checkinRecordRepository,
                           OrderRepository orderRepository,
                           TicketTypeRepository ticketTypeRepository,
                           CheckinCacheService cacheService,
-                          MessageReliabilityService reliabilityService) {
+                          MessageReliabilityService reliabilityService,
+                          AuditService auditService) {
         this.checkinRecordRepository = checkinRecordRepository;
         this.orderRepository = orderRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.cacheService = cacheService;
         this.reliabilityService = reliabilityService;
+        this.auditService = auditService;
     }
 
     @Transactional
     public CheckinRecord checkin(String orderNo) {
+        if (cacheService.isInvalidated(orderNo)) {
+            throw new RuntimeException("该票已作废（已转让），无法签到");
+        }
+
         if (cacheService.isAlreadyCheckedIn(orderNo)) {
             throw new RuntimeException("该票已签到，请勿重复签到");
         }
@@ -92,6 +99,8 @@ public class CheckinService {
 
             cacheService.markCheckedIn(orderNo);
 
+            auditService.logCheckin(order.getUserId(), order.getId(), orderNo);
+
             pushStatsUpdate(order.getTicketTypeId());
 
             return record;
@@ -103,6 +112,10 @@ public class CheckinService {
     private Order queryOrderFromDb(String orderNo) {
         Order order = orderRepository.findByOrderNo(orderNo)
                 .orElseThrow(() -> new RuntimeException("订单不存在: " + orderNo));
+        if ("TRANSFERRED".equals(order.getStatus())) {
+            cacheService.markInvalidated(orderNo);
+            throw new RuntimeException("该票已作废（已转让），无法签到");
+        }
         if (!"PAID".equals(order.getStatus())) {
             throw new RuntimeException("订单未支付，无法签到");
         }

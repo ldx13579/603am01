@@ -29,6 +29,8 @@ public class TransferListing {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    private LocalDateTime expiresAt;
+
     private LocalDateTime soldAt;
 
     public TransferListing() {}
@@ -49,6 +51,8 @@ public class TransferListing {
     public void setNewOrderId(Long newOrderId) { this.newOrderId = newOrderId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public LocalDateTime getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(LocalDateTime expiresAt) { this.expiresAt = expiresAt; }
     public LocalDateTime getSoldAt() { return soldAt; }
     public void setSoldAt(LocalDateTime soldAt) { this.soldAt = soldAt; }
 }

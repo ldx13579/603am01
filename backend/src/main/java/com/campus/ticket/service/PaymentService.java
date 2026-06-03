@@ -20,16 +20,19 @@ public class PaymentService {
     private final TicketTypeRepository ticketTypeRepository;
     private final EventRepository eventRepository;
     private final CheckinCacheService checkinCacheService;
+    private final AuditService auditService;
 
     public PaymentService(OrderRepository orderRepository, QrCodeService qrCodeService,
                           EmailService emailService, TicketTypeRepository ticketTypeRepository,
-                          EventRepository eventRepository, CheckinCacheService checkinCacheService) {
+                          EventRepository eventRepository, CheckinCacheService checkinCacheService,
+                          AuditService auditService) {
         this.orderRepository = orderRepository;
         this.qrCodeService = qrCodeService;
         this.emailService = emailService;
         this.ticketTypeRepository = ticketTypeRepository;
         this.eventRepository = eventRepository;
         this.checkinCacheService = checkinCacheService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -66,6 +69,8 @@ public class PaymentService {
             event = eventRepository.findById(ticketType.getEventId()).orElse(null);
         }
         emailService.sendPaymentSuccessEmail(order, event, ticketType);
+
+        auditService.logPayment(userId, order.getId(), order.getOrderNo(), order.getTotalAmount().toString());
 
         return order;
     }

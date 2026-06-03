@@ -17,19 +17,27 @@ public class BlacklistService {
     private static final int MAX_CANCELS = 3;
     private static final int WINDOW_DAYS = 7;
     private static final String CAPTCHA_KEY_PREFIX = "captcha:";
-    private static final long CAPTCHA_TTL_MINUTES = 5;
+    private static final long CAPTCHA_TTL_LOW_RISK = 5;
+    private static final long CAPTCHA_TTL_MEDIUM_RISK = 3;
+    private static final long CAPTCHA_TTL_HIGH_RISK = 2;
 
     private final BlacklistRecordRepository blacklistRecordRepository;
     private final CancelRecordRepository cancelRecordRepository;
     private final StringRedisTemplate redisTemplate;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
     private final Random random = new Random();
 
     public BlacklistService(BlacklistRecordRepository blacklistRecordRepository,
                             CancelRecordRepository cancelRecordRepository,
-                            StringRedisTemplate redisTemplate) {
+                            StringRedisTemplate redisTemplate,
+                            NotificationService notificationService,
+                            AuditService auditService) {
         this.blacklistRecordRepository = blacklistRecordRepository;
         this.cancelRecordRepository = cancelRecordRepository;
         this.redisTemplate = redisTemplate;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -46,6 +54,8 @@ public class BlacklistService {
             br.setBlacklisted(true);
             br.setBlacklistedAt(LocalDateTime.now());
             blacklistRecordRepository.save(br);
+            notificationService.notifyBlacklistApplied(userId, count);
+            auditService.logBlacklistApplied(userId, count);
         }
     }
 
@@ -70,11 +80,13 @@ public class BlacklistService {
         String captchaId = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String question = a + " " + op + " " + b + " = ?";
 
+        long ttl = getCaptchaTtlMinutes(userId);
+
         try {
             redisTemplate.opsForValue().set(
                     CAPTCHA_KEY_PREFIX + captchaId,
                     String.valueOf(answer),
-                    CAPTCHA_TTL_MINUTES, TimeUnit.MINUTES);
+                    ttl, TimeUnit.MINUTES);
         } catch (Exception e) {
             throw new RuntimeException("验证码生成失败，请稍后重试");
         }
@@ -82,7 +94,19 @@ public class BlacklistService {
         Map<String, Object> result = new HashMap<>();
         result.put("captchaId", captchaId);
         result.put("question", question);
+        result.put("expiresInMinutes", ttl);
         return result;
+    }
+
+    private long getCaptchaTtlMinutes(Long userId) {
+        LocalDateTime windowStart = LocalDateTime.now().minusDays(WINDOW_DAYS);
+        long cancelCount = cancelRecordRepository.countByUserIdAndCancelledAtAfter(userId, windowStart);
+        if (cancelCount >= 6) {
+            return CAPTCHA_TTL_HIGH_RISK;
+        } else if (cancelCount >= 4) {
+            return CAPTCHA_TTL_MEDIUM_RISK;
+        }
+        return CAPTCHA_TTL_LOW_RISK;
     }
 
     @Transactional
@@ -105,6 +129,8 @@ public class BlacklistService {
             br.setBlacklisted(false);
             br.setVerifiedAt(LocalDateTime.now());
             blacklistRecordRepository.save(br);
+            notificationService.notifyBlacklistLifted(userId);
+            auditService.logBlacklistLifted(userId);
         }
         return true;
     }

@@ -22,15 +22,17 @@ public class OrderService {
     private final EventRepository eventRepository;
     private final EmailService emailService;
     private final BlacklistService blacklistService;
+    private final AuditService auditService;
 
     public OrderService(OrderRepository orderRepository, TicketTypeRepository ticketTypeRepository,
                         EventRepository eventRepository, EmailService emailService,
-                        BlacklistService blacklistService) {
+                        BlacklistService blacklistService, AuditService auditService) {
         this.orderRepository = orderRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.eventRepository = eventRepository;
         this.emailService = emailService;
         this.blacklistService = blacklistService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -54,7 +56,9 @@ public class OrderService {
         order.setStatus("PENDING");
         order.setCreatedAt(LocalDateTime.now());
 
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        auditService.logOrderCreate(userId, saved.getId(), saved.getOrderNo(), saved.getTotalAmount().toString());
+        return saved;
     }
 
     public List<Order> getOrdersByUser(Long userId) {
@@ -93,6 +97,7 @@ public class OrderService {
 
         blacklistService.recordCancellation(userId);
         sendCancelNotification(order, ticketType, "用户主动取消");
+        auditService.logOrderCancel(userId, order.getId(), orderNo, "用户主动取消");
     }
 
     @Transactional

@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 public class TransferService {
     private static final String TRANSFER_LOCK_PREFIX = "transfer:lock:";
     private static final long TRANSFER_LOCK_TTL_SECONDS = 10;
+    private static final long DEFAULT_LISTING_EXPIRE_HOURS = 24;
 
     private final TransferListingRepository transferListingRepository;
     private final OrderRepository orderRepository;
@@ -29,6 +30,8 @@ public class TransferService {
     private final QrCodeService qrCodeService;
     private final EmailService emailService;
     private final CheckinCacheService checkinCacheService;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
     private final StringRedisTemplate redisTemplate;
 
     public TransferService(TransferListingRepository transferListingRepository,
@@ -38,6 +41,8 @@ public class TransferService {
                            QrCodeService qrCodeService,
                            EmailService emailService,
                            CheckinCacheService checkinCacheService,
+                           NotificationService notificationService,
+                           AuditService auditService,
                            StringRedisTemplate redisTemplate) {
         this.transferListingRepository = transferListingRepository;
         this.orderRepository = orderRepository;
@@ -46,6 +51,8 @@ public class TransferService {
         this.qrCodeService = qrCodeService;
         this.emailService = emailService;
         this.checkinCacheService = checkinCacheService;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
         this.redisTemplate = redisTemplate;
     }
 
@@ -76,8 +83,11 @@ public class TransferService {
         listing.setAskingPrice(askingPrice);
         listing.setStatus("ACTIVE");
         listing.setCreatedAt(LocalDateTime.now());
+        listing.setExpiresAt(LocalDateTime.now().plusHours(DEFAULT_LISTING_EXPIRE_HOURS));
 
-        return transferListingRepository.save(listing);
+        TransferListing saved = transferListingRepository.save(listing);
+        auditService.logTransferList(userId, orderId, saved.getId(), askingPrice.toString());
+        return saved;
     }
 
     @Transactional
@@ -117,6 +127,11 @@ public class TransferService {
             if (!"ACTIVE".equals(listing.getStatus())) {
                 throw new RuntimeException("该挂单已不可购买");
             }
+            if (listing.getExpiresAt() != null && LocalDateTime.now().isAfter(listing.getExpiresAt())) {
+                listing.setStatus("EXPIRED");
+                transferListingRepository.save(listing);
+                throw new RuntimeException("该挂单已过期");
+            }
             if (listing.getSellerId().equals(buyerId)) {
                 throw new RuntimeException("不能购买自己的挂单");
             }
@@ -134,6 +149,8 @@ public class TransferService {
             originalOrder.setStatus("TRANSFERRED");
             originalOrder.setQrCode(null);
             orderRepository.save(originalOrder);
+
+            checkinCacheService.markInvalidated(originalOrder.getOrderNo());
 
             Order newOrder = new Order();
             newOrder.setOrderNo(UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
@@ -163,6 +180,15 @@ public class TransferService {
 
             emailService.sendTransferSuccessEmail(newOrder, originalOrder);
             emailService.sendTicketSoldEmail(listing, originalOrder);
+
+            notificationService.notifyTransferSold(listing.getSellerId(),
+                    originalOrder.getOrderNo(), listing.getAskingPrice().toString());
+            notificationService.notifyTransferBought(buyerId, newOrder.getOrderNo());
+
+            auditService.logTransferSold(listing.getSellerId(), originalOrder.getId(),
+                    listing.getId(), listing.getAskingPrice().toString());
+            auditService.logTransferBuy(buyerId, newOrder.getId(),
+                    listing.getId(), listing.getAskingPrice().toString());
 
             return newOrder;
         } finally {

@@ -137,5 +137,11 @@ export default {
   },
   verifyCaptcha(captchaId, answer) {
     return api.post('/blacklist/verify', { captchaId, answer })
+  },
+  getMyRiskAssessment() {
+    return api.get('/risk/assess')
+  },
+  getMyAuditLogs() {
+    return api.get('/audit/my')
   }
 }

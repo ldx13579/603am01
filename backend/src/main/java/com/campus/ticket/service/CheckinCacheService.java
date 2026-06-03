@@ -19,6 +19,7 @@ public class CheckinCacheService {
     private static final String ORDER_KEY_PREFIX = "checkin:order:";
     private static final String LOCK_KEY_PREFIX = "checkin:lock:";
     private static final String DONE_KEY_PREFIX = "checkin:done:";
+    private static final String INVALIDATED_KEY_PREFIX = "checkin:invalidated:";
     private static final long ORDER_CACHE_TTL_HOURS = 24;
     private static final long LOCK_TTL_SECONDS = 10;
     private static final int MAX_RETRY = 3;
@@ -184,6 +185,31 @@ public class CheckinCacheService {
         } catch (Exception e) {
             log.warn("Redis markCheckedIn failed for {}: {}", orderNo, e.getMessage());
             markFailure();
+        }
+    }
+
+    public void markInvalidated(String orderNo) {
+        if (!cacheAvailable) return;
+        try {
+            redisTemplate.opsForValue().set(INVALIDATED_KEY_PREFIX + orderNo, "1", ORDER_CACHE_TTL_HOURS, TimeUnit.HOURS);
+            redisTemplate.delete(ORDER_KEY_PREFIX + orderNo);
+            markSuccess();
+        } catch (Exception e) {
+            log.warn("Redis markInvalidated failed for {}: {}", orderNo, e.getMessage());
+            markFailure();
+        }
+    }
+
+    public boolean isInvalidated(String orderNo) {
+        if (!cacheAvailable) return false;
+        try {
+            boolean result = Boolean.TRUE.equals(redisTemplate.hasKey(INVALIDATED_KEY_PREFIX + orderNo));
+            markSuccess();
+            return result;
+        } catch (Exception e) {
+            log.warn("Redis isInvalidated failed for {}: {}", orderNo, e.getMessage());
+            markFailure();
+            return false;
         }
     }
 
