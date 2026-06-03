@@ -1,29 +1,72 @@
 package com.campus.ticket.service;
 
 import com.campus.ticket.dto.UserNotificationDTO;
+import com.campus.ticket.entity.Notification;
+import com.campus.ticket.repository.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationRepository notificationRepository;
 
-    public NotificationService(SimpMessagingTemplate messagingTemplate) {
+    public NotificationService(SimpMessagingTemplate messagingTemplate,
+                               NotificationRepository notificationRepository) {
         this.messagingTemplate = messagingTemplate;
+        this.notificationRepository = notificationRepository;
     }
 
+    @Transactional
     public void notifyUser(Long userId, String type, String title, String message) {
+        Notification entity = new Notification(userId, type, title, message);
+        notificationRepository.save(entity);
+
         UserNotificationDTO dto = new UserNotificationDTO(userId, type, title, message);
+        dto.setTimestamp(entity.getCreatedAt());
         String destination = "/topic/user-notify/" + userId;
         try {
             messagingTemplate.convertAndSend(destination, dto);
             log.info("Pushed notification to user {}: [{}] {}", userId, type, title);
         } catch (Exception e) {
             log.warn("Failed to push notification to user {}: {}", userId, e.getMessage());
+        }
+    }
+
+    public List<Notification> getUnreadNotifications(Long userId) {
+        return notificationRepository.findByUserIdAndReadFalseOrderByCreatedAtDesc(userId);
+    }
+
+    public long getUnreadCount(Long userId) {
+        return notificationRepository.countByUserIdAndReadFalse(userId);
+    }
+
+    @Transactional
+    public void markAsRead(Long userId, List<Long> notificationIds) {
+        for (Long id : notificationIds) {
+            notificationRepository.findById(id).ifPresent(n -> {
+                if (n.getUserId().equals(userId)) {
+                    n.setRead(true);
+                    notificationRepository.save(n);
+                }
+            });
+        }
+    }
+
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        List<Notification> unread = notificationRepository
+                .findByUserIdAndReadFalseOrderByCreatedAtDesc(userId);
+        for (Notification n : unread) {
+            n.setRead(true);
+            notificationRepository.save(n);
         }
     }
 

@@ -143,5 +143,14 @@ export default {
   },
   getMyAuditLogs() {
     return api.get('/audit/my')
+  },
+  getUnreadNotifications() {
+    return api.get('/notifications/unread')
+  },
+  markNotificationsRead(ids) {
+    return api.post('/notifications/mark-read', { ids })
+  },
+  markAllNotificationsRead() {
+    return api.post('/notifications/mark-all-read')
   }
 }

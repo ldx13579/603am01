@@ -8,6 +8,7 @@
 <script>
 import Navbar from './components/Navbar.vue'
 import ws from './utils/websocket'
+import api from './api'
 
 export default {
   name: 'App',
@@ -36,6 +37,15 @@ export default {
     setupNotifications() {
       const user = this.currentUser
       if (!user) return
+
+      this.syncUnreadNotifications()
+
+      ws.onConnectionChange = (connected) => {
+        if (connected) {
+          this.syncUnreadNotifications()
+        }
+      }
+
       ws.connect(user.token).then(() => {
         ws.subscribe('/topic/user-notify/' + user.userId, (data) => {
           this.$notify({
@@ -46,6 +56,26 @@ export default {
           })
         })
       }).catch(() => {})
+    },
+    async syncUnreadNotifications() {
+      try {
+        const res = await api.getUnreadNotifications()
+        const notifications = res.data.notifications || []
+        if (notifications.length > 0) {
+          notifications.forEach(n => {
+            this.$notify({
+              title: n.title || '系统通知',
+              message: n.message,
+              type: this.getNotifyType(n.type),
+              duration: 8000
+            })
+          })
+          const ids = notifications.map(n => n.id)
+          await api.markNotificationsRead(ids)
+        }
+      } catch (e) {
+        // silent fail on sync
+      }
     },
     getNotifyType(type) {
       if (type === 'BLACKLIST_LIFTED' || type === 'TRANSFER_BOUGHT') return 'success'

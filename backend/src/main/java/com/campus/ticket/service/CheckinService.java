@@ -50,6 +50,13 @@ public class CheckinService {
             throw new RuntimeException("该票已作废（已转让），无法签到");
         }
 
+        if (!cacheService.isCacheAvailable()) {
+            Order dbOrder = orderRepository.findByOrderNo(orderNo).orElse(null);
+            if (dbOrder != null && "TRANSFERRED".equals(dbOrder.getStatus())) {
+                throw new RuntimeException("该票已作废（已转让），无法签到");
+            }
+        }
+
         if (cacheService.isAlreadyCheckedIn(orderNo)) {
             throw new RuntimeException("该票已签到，请勿重复签到");
         }
@@ -65,16 +72,23 @@ public class CheckinService {
                 OrderCacheDTO cached = cacheService.getOrderCache(orderNo);
                 if (cached != null) {
                     if (!"PAID".equals(cached.getStatus())) {
-                        throw new RuntimeException("订单未支付，无法签到");
+                        throw new RuntimeException("订单状态异常，无法签到，当前状态: " + cached.getStatus());
+                    }
+                    order = orderRepository.findById(cached.getOrderId()).orElse(null);
+                    if (order == null) {
+                        throw new RuntimeException("订单不存在: " + orderNo);
+                    }
+                    if ("TRANSFERRED".equals(order.getStatus())) {
+                        cacheService.markInvalidated(orderNo);
+                        throw new RuntimeException("该票已作废（已转让），无法签到");
+                    }
+                    if (!"PAID".equals(order.getStatus())) {
+                        throw new RuntimeException("订单状态异常，无法签到，当前状态: " + order.getStatus());
                     }
                     Optional<CheckinRecord> existing = checkinRecordRepository.findByOrderId(cached.getOrderId());
                     if (existing.isPresent()) {
                         cacheService.markCheckedIn(orderNo);
                         throw new RuntimeException("该票已签到，签到时间: " + existing.get().getCheckinTime());
-                    }
-                    order = orderRepository.findById(cached.getOrderId()).orElse(null);
-                    if (order == null) {
-                        throw new RuntimeException("订单不存在: " + orderNo);
                     }
                 } else {
                     order = queryOrderFromDb(orderNo);
