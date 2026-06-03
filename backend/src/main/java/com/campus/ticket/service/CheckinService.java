@@ -53,40 +53,32 @@ public class CheckinService {
         }
 
         try {
-            OrderCacheDTO cached = cacheService.getOrderCache(orderNo);
             Order order;
 
-            if (cached != null) {
-                if (!"PAID".equals(cached.getStatus())) {
-                    throw new RuntimeException("订单未支付，无法签到");
-                }
-                Optional<CheckinRecord> existing = checkinRecordRepository.findByOrderId(cached.getOrderId());
-                if (existing.isPresent()) {
-                    cacheService.markCheckedIn(orderNo);
-                    throw new RuntimeException("该票已签到，签到时间: " + existing.get().getCheckinTime());
-                }
-                order = orderRepository.findById(cached.getOrderId()).orElse(null);
-                if (order == null) {
-                    throw new RuntimeException("订单不存在: " + orderNo);
+            if (cacheService.isCacheAvailable()) {
+                OrderCacheDTO cached = cacheService.getOrderCache(orderNo);
+                if (cached != null) {
+                    if (!"PAID".equals(cached.getStatus())) {
+                        throw new RuntimeException("订单未支付，无法签到");
+                    }
+                    Optional<CheckinRecord> existing = checkinRecordRepository.findByOrderId(cached.getOrderId());
+                    if (existing.isPresent()) {
+                        cacheService.markCheckedIn(orderNo);
+                        throw new RuntimeException("该票已签到，签到时间: " + existing.get().getCheckinTime());
+                    }
+                    order = orderRepository.findById(cached.getOrderId()).orElse(null);
+                    if (order == null) {
+                        throw new RuntimeException("订单不存在: " + orderNo);
+                    }
+                } else {
+                    order = queryOrderFromDb(orderNo);
                 }
             } else {
+                log.info("Cache unavailable, using DB mode for order: {}", orderNo);
                 if (!cacheService.allowDbFallback()) {
                     throw new RuntimeException("系统繁忙，请稍后再试");
                 }
-                order = orderRepository.findByOrderNo(orderNo)
-                        .orElseThrow(() -> new RuntimeException("订单不存在: " + orderNo));
-                if (!"PAID".equals(order.getStatus())) {
-                    throw new RuntimeException("订单未支付，无法签到");
-                }
-                Optional<CheckinRecord> existing = checkinRecordRepository.findByOrderId(order.getId());
-                if (existing.isPresent()) {
-                    cacheService.markCheckedIn(orderNo);
-                    throw new RuntimeException("该票已签到，签到时间: " + existing.get().getCheckinTime());
-                }
-                TicketType ticketType = ticketTypeRepository.findById(order.getTicketTypeId()).orElse(null);
-                Long eventId = ticketType != null ? ticketType.getEventId() : null;
-                cacheService.cacheOrderInfo(orderNo, new OrderCacheDTO(
-                        order.getId(), order.getUserId(), order.getTicketTypeId(), eventId, order.getStatus()));
+                order = queryOrderFromDb(orderNo);
             }
 
             CheckinRecord record = new CheckinRecord();
@@ -107,6 +99,24 @@ public class CheckinService {
         } finally {
             cacheService.releaseLock(orderNo);
         }
+    }
+
+    private Order queryOrderFromDb(String orderNo) {
+        Order order = orderRepository.findByOrderNo(orderNo)
+                .orElseThrow(() -> new RuntimeException("订单不存在: " + orderNo));
+        if (!"PAID".equals(order.getStatus())) {
+            throw new RuntimeException("订单未支付，无法签到");
+        }
+        Optional<CheckinRecord> existing = checkinRecordRepository.findByOrderId(order.getId());
+        if (existing.isPresent()) {
+            cacheService.markCheckedIn(orderNo);
+            throw new RuntimeException("该票已签到，签到时间: " + existing.get().getCheckinTime());
+        }
+        TicketType ticketType = ticketTypeRepository.findById(order.getTicketTypeId()).orElse(null);
+        Long eventId = ticketType != null ? ticketType.getEventId() : null;
+        cacheService.cacheOrderInfo(orderNo, new OrderCacheDTO(
+                order.getId(), order.getUserId(), order.getTicketTypeId(), eventId, order.getStatus()));
+        return order;
     }
 
     public CheckinStatsDTO getCheckinStats(Long eventId) {
