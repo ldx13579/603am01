@@ -5,6 +5,7 @@ import com.campus.ticket.service.PaymentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import javax.servlet.http.HttpServletRequest;
 import java.util.Map;
 
 @RestController
@@ -17,10 +18,11 @@ public class PaymentController {
     }
 
     @PostMapping("/pay")
-    public ResponseEntity<?> simulatePay(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> simulatePay(@RequestBody Map<String, String> body, HttpServletRequest request) {
         try {
+            Long currentUserId = (Long) request.getAttribute("currentUserId");
             String orderNo = body.get("orderNo");
-            Order order = paymentService.simulatePay(orderNo);
+            Order order = paymentService.simulatePay(orderNo, currentUserId);
             return ResponseEntity.ok(order);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

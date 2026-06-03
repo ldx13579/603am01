@@ -17,9 +17,10 @@
           <el-table-column label="下单时间" width="180">
             <template slot-scope="scope">{{ formatTime(scope.row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="180">
+          <el-table-column label="操作" width="220">
             <template slot-scope="scope">
               <el-button v-if="scope.row.status === 'PENDING'" type="warning" size="mini" @click="goPay(scope.row)">去支付</el-button>
+              <el-button v-if="scope.row.status === 'PENDING'" type="danger" size="mini" @click="handleCancel(scope.row)">取消</el-button>
               <el-button v-if="scope.row.status === 'PAID'" type="success" size="mini" @click="showQr(scope.row)">查看二维码</el-button>
             </template>
           </el-table-column>
@@ -55,9 +56,20 @@ export default {
   },
   methods: {
     async loadOrders() {
-      const user = JSON.parse(localStorage.getItem('user'))
-      const res = await api.getUserOrders(user.id)
+      const res = await api.getMyOrders()
       this.orders = res.data.reverse()
+    },
+    async handleCancel(order) {
+      try {
+        await this.$confirm('确定要取消该订单吗？取消后库存将恢复。', '提示', { type: 'warning' })
+        await api.cancelOrder(order.orderNo)
+        this.$message.success('订单已取消')
+        this.loadOrders()
+      } catch (e) {
+        if (e !== 'cancel') {
+          this.$message.error(e.response ? e.response.data : '取消失败')
+        }
+      }
     },
     goPay(order) {
       this.$router.push(`/payment/${order.orderNo}`)

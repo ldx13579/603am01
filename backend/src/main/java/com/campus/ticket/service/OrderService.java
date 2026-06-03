@@ -60,6 +60,29 @@ public class OrderService {
     }
 
     @Transactional
+    public void cancelOrder(String orderNo, Long userId) {
+        Order order = orderRepository.findByOrderNo(orderNo)
+                .orElseThrow(() -> new RuntimeException("订单不存在"));
+
+        if (!order.getUserId().equals(userId)) {
+            throw new RuntimeException("无权取消他人订单");
+        }
+        if (!"PENDING".equals(order.getStatus())) {
+            throw new RuntimeException("只能取消待支付订单，当前状态: " + order.getStatus());
+        }
+
+        order.setStatus("CANCELLED");
+        orderRepository.save(order);
+
+        TicketType ticketType = ticketTypeRepository.findByIdWithLock(order.getTicketTypeId())
+                .orElse(null);
+        if (ticketType != null) {
+            ticketType.setStock(ticketType.getStock() + order.getQuantity());
+            ticketTypeRepository.save(ticketType);
+        }
+    }
+
+    @Transactional
     public void cancelTimeoutOrders() {
         LocalDateTime expireTime = LocalDateTime.now().minusMinutes(2);
         List<Order> expiredOrders = orderRepository.findByStatusAndCreatedAtBefore("PENDING", expireTime);

@@ -70,10 +70,8 @@ export default {
       this.ticketTypes = ticketRes.data.map(t => ({ ...t, buyCount: 1 }))
     },
     async buyTicket(ticket) {
-      const user = JSON.parse(localStorage.getItem('user'))
       try {
         const res = await api.createOrder({
-          userId: user.id,
           ticketTypeId: ticket.id,
           quantity: ticket.buyCount
         })

@@ -5,8 +5,10 @@ import com.campus.ticket.service.OrderService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -18,27 +20,46 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<?> createOrder(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> createOrder(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         try {
-            Long userId = Long.valueOf(body.get("userId").toString());
+            Long currentUserId = (Long) request.getAttribute("currentUserId");
             Long ticketTypeId = Long.valueOf(body.get("ticketTypeId").toString());
             Integer quantity = Integer.valueOf(body.get("quantity").toString());
-            Order order = orderService.createOrder(userId, ticketTypeId, quantity);
+            Order order = orderService.createOrder(currentUserId, ticketTypeId, quantity);
             return ResponseEntity.ok(order);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 
-    @GetMapping("/user/{userId}")
-    public List<Order> getUserOrders(@PathVariable Long userId) {
-        return orderService.getOrdersByUser(userId);
+    @GetMapping("/my")
+    public List<Order> getMyOrders(HttpServletRequest request) {
+        Long currentUserId = (Long) request.getAttribute("currentUserId");
+        return orderService.getOrdersByUser(currentUserId);
     }
 
     @GetMapping("/{orderNo}")
-    public ResponseEntity<?> getOrder(@PathVariable String orderNo) {
-        return orderService.getOrderByNo(orderNo)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<?> getOrder(@PathVariable String orderNo, HttpServletRequest request) {
+        Long currentUserId = (Long) request.getAttribute("currentUserId");
+        Optional<Order> orderOpt = orderService.getOrderByNo(orderNo);
+        if (!orderOpt.isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        Order order = orderOpt.get();
+        if (!order.getUserId().equals(currentUserId)) {
+            return ResponseEntity.status(403).body("无权查看他人订单");
+        }
+        return ResponseEntity.ok(order);
+    }
+
+    @PutMapping("/{orderNo}/cancel")
+    public ResponseEntity<?> cancelOrder(@PathVariable String orderNo, HttpServletRequest request) {
+        Long currentUserId = (Long) request.getAttribute("currentUserId");
+        try {
+            orderService.cancelOrder(orderNo, currentUserId);
+            return ResponseEntity.ok("订单已取消");
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 }

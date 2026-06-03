@@ -21,6 +21,8 @@
 </template>
 
 <script>
+import api from '../api'
+
 export default {
   name: 'Navbar',
   computed: {
@@ -35,6 +37,7 @@ export default {
   methods: {
     handleSelect(index) {
       if (index === 'logout') {
+        api.logout().catch(() => {})
         localStorage.removeItem('user')
         this.$router.push('/login')
       } else if (index !== 'title') {

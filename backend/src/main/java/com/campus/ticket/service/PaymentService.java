@@ -30,12 +30,19 @@ public class PaymentService {
     }
 
     @Transactional
-    public Order simulatePay(String orderNo) {
+    public Order simulatePay(String orderNo, Long userId) {
         Order order = orderRepository.findByOrderNo(orderNo)
                 .orElseThrow(() -> new RuntimeException("订单不存在"));
 
+        if (!order.getUserId().equals(userId)) {
+            throw new RuntimeException("无权支付他人订单");
+        }
+
+        if ("PAID".equals(order.getStatus())) {
+            throw new RuntimeException("订单已支付，请勿重复操作");
+        }
         if (!"PENDING".equals(order.getStatus())) {
-            throw new RuntimeException("订单状态异常，当前状态: " + order.getStatus());
+            throw new RuntimeException("订单状态异常，无法支付，当前状态: " + order.getStatus());
         }
 
         order.setStatus("PAID");

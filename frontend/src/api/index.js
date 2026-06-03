@@ -5,12 +5,37 @@ const api = axios.create({
   timeout: 10000
 })
 
+api.interceptors.request.use(config => {
+  const user = localStorage.getItem('user')
+  if (user) {
+    const { token } = JSON.parse(user)
+    if (token) {
+      config.headers['Authorization'] = 'Bearer ' + token
+    }
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  response => response,
+  error => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('user')
+      window.location.href = '/#/login'
+    }
+    return Promise.reject(error)
+  }
+)
+
 export default {
   login(username, password) {
     return api.post('/auth/login', { username, password })
   },
   register(data) {
     return api.post('/auth/register', data)
+  },
+  logout() {
+    return api.post('/auth/logout')
   },
   getEvents() {
     return api.get('/events')
@@ -33,11 +58,14 @@ export default {
   createOrder(data) {
     return api.post('/orders', data)
   },
-  getUserOrders(userId) {
-    return api.get(`/orders/user/${userId}`)
+  getMyOrders() {
+    return api.get('/orders/my')
   },
   getOrder(orderNo) {
     return api.get(`/orders/${orderNo}`)
+  },
+  cancelOrder(orderNo) {
+    return api.put(`/orders/${orderNo}/cancel`)
   },
   simulatePay(orderNo) {
     return api.post('/payment/pay', { orderNo })
