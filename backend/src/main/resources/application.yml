@@ -101,3 +101,7 @@ hardware:
 checkin:
   cache:
     enabled: true
+
+health:
+  failure-threshold: 3
+  pause-duration-seconds: 120

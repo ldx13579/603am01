@@ -1,7 +1,9 @@
 package com.campus.ticket.hardware;
 
+import com.campus.ticket.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -14,8 +16,10 @@ import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +35,7 @@ public class SerialTcpServer {
     private static final long MAX_RETRY_INTERVAL_MS = 30000;
     private static final double BACKOFF_MULTIPLIER = 2.0;
     private static final int MAX_RETRY_ATTEMPTS = 10;
+    private static final int ALERT_THRESHOLD = 5;
 
     @Value("${hardware.scanner.ports:9600,9601,9602}")
     private String portsConfig;
@@ -38,11 +43,15 @@ public class SerialTcpServer {
     @Value("${hardware.scanner.thread-pool-size:8}")
     private int threadPoolSize;
 
+    @Autowired(required = false)
+    private NotificationService notificationService;
+
     private final HardwareCheckinClient checkinClient;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final List<ServerSocket> serverSockets = new ArrayList<>();
     private final List<Thread> acceptThreads = new ArrayList<>();
     private final ConcurrentHashMap<String, ClientSession> activeSessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, PortStatus> portStatuses = new ConcurrentHashMap<>();
     private final AtomicInteger connectionCounter = new AtomicInteger(0);
     private ExecutorService executorService;
 
@@ -58,6 +67,7 @@ public class SerialTcpServer {
         String[] ports = portsConfig.split(",");
         for (String portStr : ports) {
             int port = Integer.parseInt(portStr.trim());
+            portStatuses.put(port, new PortStatus(port));
             Thread t = new Thread(() -> startListenerWithReconnect(port), "scanner-tcp-port-" + port);
             t.setDaemon(true);
             t.start();
@@ -83,10 +93,21 @@ public class SerialTcpServer {
     }
 
     private void startListenerWithReconnect(int port) {
+        PortStatus status = portStatuses.get(port);
         int retryCount = 0;
         long retryInterval = INITIAL_RETRY_INTERVAL_MS;
 
         while (running.get()) {
+            if (status.isPaused()) {
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                continue;
+            }
+
             try {
                 ServerSocket ss = new ServerSocket(port);
                 synchronized (serverSockets) {
@@ -95,15 +116,25 @@ public class SerialTcpServer {
                 log.info("端口 {} 监听就绪 (重试次数: {})", port, retryCount);
                 retryCount = 0;
                 retryInterval = INITIAL_RETRY_INTERVAL_MS;
+                status.markHealthy();
 
                 acceptConnections(ss, port);
             } catch (IOException e) {
                 if (!running.get()) break;
 
                 retryCount++;
-                if (retryCount > MAX_RETRY_ATTEMPTS) {
-                    log.error("端口 {} 重连已达最大次数 {}, 放弃监听", port, MAX_RETRY_ATTEMPTS);
-                    break;
+                status.incrementFailureCount();
+
+                if (retryCount >= ALERT_THRESHOLD && !status.isAlerted()) {
+                    triggerAlert(port, retryCount, e.getMessage());
+                    status.markAlerted();
+                }
+
+                if (retryCount >= MAX_RETRY_ATTEMPTS) {
+                    log.error("端口 {} 重连已达最大次数 {}, 暂停重试等待人工介入", port, MAX_RETRY_ATTEMPTS);
+                    status.pause("重连失败达到阈值, 时间: " + LocalDateTime.now());
+                    triggerMaxRetryAlert(port);
+                    continue;
                 }
 
                 log.warn("端口 {} 监听异常, {}ms 后第 {} 次重连: {}",
@@ -116,6 +147,33 @@ public class SerialTcpServer {
                 }
                 retryInterval = Math.min((long) (retryInterval * BACKOFF_MULTIPLIER), MAX_RETRY_INTERVAL_MS);
             }
+        }
+    }
+
+    private void triggerAlert(int port, int retryCount, String errorMsg) {
+        log.error("[ALERT] 端口 {} 连续重连失败 {} 次: {}", port, retryCount, errorMsg);
+        if (notificationService != null) {
+            notificationService.notifyUser(1L, "HARDWARE_ALERT",
+                    "扫码设备连接告警",
+                    "端口 " + port + " 连续重连失败 " + retryCount + " 次，错误: " + errorMsg + "，请检查硬件连接。");
+        }
+    }
+
+    private void triggerMaxRetryAlert(int port) {
+        log.error("[CRITICAL] 端口 {} 已暂停监听, 等待人工介入恢复", port);
+        if (notificationService != null) {
+            notificationService.notifyUser(1L, "HARDWARE_CRITICAL",
+                    "扫码设备监听已暂停",
+                    "端口 " + port + " 重连失败达到阈值(" + MAX_RETRY_ATTEMPTS + "次)，已暂停重试。"
+                    + "请检查设备后调用 /api/health/scanner/resume/" + port + " 恢复。");
+        }
+    }
+
+    public void resumePort(int port) {
+        PortStatus status = portStatuses.get(port);
+        if (status != null && status.isPaused()) {
+            status.resume();
+            log.info("端口 {} 已手动恢复监听", port);
         }
     }
 
@@ -190,6 +248,34 @@ public class SerialTcpServer {
 
     public List<String> getActiveSessionIds() {
         return new ArrayList<>(activeSessions.keySet());
+    }
+
+    public Map<Integer, PortStatus> getPortStatuses() {
+        return new ConcurrentHashMap<>(portStatuses);
+    }
+
+    public static class PortStatus {
+        private final int port;
+        private volatile boolean paused = false;
+        private volatile boolean alerted = false;
+        private volatile String pauseReason;
+        private final AtomicInteger failureCount = new AtomicInteger(0);
+        private volatile LocalDateTime lastFailureTime;
+
+        PortStatus(int port) { this.port = port; }
+
+        public int getPort() { return port; }
+        public boolean isPaused() { return paused; }
+        public boolean isAlerted() { return alerted; }
+        public String getPauseReason() { return pauseReason; }
+        public int getFailureCount() { return failureCount.get(); }
+        public LocalDateTime getLastFailureTime() { return lastFailureTime; }
+
+        void pause(String reason) { this.paused = true; this.pauseReason = reason; }
+        void resume() { this.paused = false; this.alerted = false; this.failureCount.set(0); this.pauseReason = null; }
+        void markAlerted() { this.alerted = true; }
+        void markHealthy() { this.failureCount.set(0); this.alerted = false; }
+        void incrementFailureCount() { failureCount.incrementAndGet(); lastFailureTime = LocalDateTime.now(); }
     }
 
     static class ClientSession {
