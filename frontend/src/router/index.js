@@ -9,6 +9,7 @@ import Dashboard from '../views/organizer/Dashboard.vue'
 import EventForm from '../views/organizer/EventForm.vue'
 import EventManage from '../views/organizer/EventManage.vue'
 import CheckinScan from '../views/organizer/CheckinScan.vue'
+import CheckinDashboard from '../views/organizer/CheckinDashboard.vue'
 
 Vue.use(VueRouter)
 
@@ -22,7 +23,8 @@ const routes = [
   { path: '/organizer/dashboard', component: Dashboard },
   { path: '/organizer/event/create', component: EventForm },
   { path: '/organizer/event/:id/manage', component: EventManage },
-  { path: '/organizer/checkin', component: CheckinScan }
+  { path: '/organizer/checkin', component: CheckinScan },
+  { path: '/organizer/checkin-dashboard', component: CheckinDashboard }
 ]
 
 const router = new VueRouter({

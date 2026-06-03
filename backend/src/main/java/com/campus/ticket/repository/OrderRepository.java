@@ -11,4 +11,5 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOrderNo(String orderNo);
     List<Order> findByStatusAndCreatedAtBefore(String status, LocalDateTime time);
     List<Order> findByTicketTypeIdAndStatus(Long ticketTypeId, String status);
+    List<Order> findByTicketTypeIdInAndStatus(List<Long> ticketTypeIds, String status);
 }

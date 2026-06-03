@@ -110,5 +110,8 @@ export default {
   },
   checkin(orderNo) {
     return api.post('/checkin', { orderNo })
+  },
+  getCheckinStats(eventId) {
+    return api.get(`/checkin/stats/${eventId}`)
   }
 }

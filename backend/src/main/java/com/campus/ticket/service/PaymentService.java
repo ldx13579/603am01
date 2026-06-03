@@ -3,6 +3,7 @@ package com.campus.ticket.service;
 import com.campus.ticket.entity.Order;
 import com.campus.ticket.entity.Event;
 import com.campus.ticket.entity.TicketType;
+import com.campus.ticket.dto.OrderCacheDTO;
 import com.campus.ticket.repository.OrderRepository;
 import com.campus.ticket.repository.TicketTypeRepository;
 import com.campus.ticket.repository.EventRepository;
@@ -18,15 +19,17 @@ public class PaymentService {
     private final EmailService emailService;
     private final TicketTypeRepository ticketTypeRepository;
     private final EventRepository eventRepository;
+    private final CheckinCacheService checkinCacheService;
 
     public PaymentService(OrderRepository orderRepository, QrCodeService qrCodeService,
                           EmailService emailService, TicketTypeRepository ticketTypeRepository,
-                          EventRepository eventRepository) {
+                          EventRepository eventRepository, CheckinCacheService checkinCacheService) {
         this.orderRepository = orderRepository;
         this.qrCodeService = qrCodeService;
         this.emailService = emailService;
         this.ticketTypeRepository = ticketTypeRepository;
         this.eventRepository = eventRepository;
+        this.checkinCacheService = checkinCacheService;
     }
 
     @Transactional
@@ -54,6 +57,10 @@ public class PaymentService {
         orderRepository.save(order);
 
         TicketType ticketType = ticketTypeRepository.findById(order.getTicketTypeId()).orElse(null);
+        Long eventId = ticketType != null ? ticketType.getEventId() : null;
+        checkinCacheService.cacheOrderInfo(order.getOrderNo(),
+                new OrderCacheDTO(order.getId(), order.getUserId(), order.getTicketTypeId(), eventId, "PAID"));
+
         Event event = null;
         if (ticketType != null) {
             event = eventRepository.findById(ticketType.getEventId()).orElse(null);

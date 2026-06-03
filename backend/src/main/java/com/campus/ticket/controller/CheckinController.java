@@ -1,5 +1,6 @@
 package com.campus.ticket.controller;
 
+import com.campus.ticket.dto.CheckinStatsDTO;
 import com.campus.ticket.entity.CheckinRecord;
 import com.campus.ticket.service.CheckinService;
 import org.springframework.http.ResponseEntity;
@@ -25,5 +26,11 @@ public class CheckinController {
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
+    }
+
+    @GetMapping("/stats/{eventId}")
+    public ResponseEntity<?> getCheckinStats(@PathVariable Long eventId) {
+        CheckinStatsDTO stats = checkinService.getCheckinStats(eventId);
+        return ResponseEntity.ok(stats);
     }
 }

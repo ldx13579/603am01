@@ -17,6 +17,15 @@
             </el-descriptions>
           </div>
         </el-card>
+
+        <el-card style="margin-top:20px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:14px;color:#666">
+              今日签到: <b style="color:#67C23A">{{ stats.checkedInCount }}</b> / {{ stats.totalTickets }}
+            </span>
+            <el-button type="text" @click="$router.push('/organizer/checkin-dashboard')">查看数据看板 →</el-button>
+          </div>
+        </el-card>
       </el-main>
     </el-container>
   </div>
@@ -30,10 +39,30 @@ export default {
   data() {
     return {
       orderNo: '',
-      result: null
+      result: null,
+      stats: { totalTickets: 0, checkedInCount: 0, notCheckedInCount: 0 },
+      selectedEventId: null
     }
   },
+  async created() {
+    await this.loadFirstEventStats()
+  },
   methods: {
+    async loadFirstEventStats() {
+      try {
+        const user = JSON.parse(localStorage.getItem('user'))
+        if (user && user.id) {
+          const res = await api.getOrganizerEvents(user.id)
+          if (res.data && res.data.length > 0) {
+            this.selectedEventId = res.data[0].id
+            const statsRes = await api.getCheckinStats(this.selectedEventId)
+            this.stats = statsRes.data
+          }
+        }
+      } catch (e) {
+        // silently fail
+      }
+    },
     async handleCheckin() {
       if (!this.orderNo.trim()) {
         this.$message.warning('请输入订单号')
@@ -45,6 +74,10 @@ export default {
           type: 'success',
           message: '签到成功！',
           data: res.data
+        }
+        if (this.selectedEventId) {
+          const statsRes = await api.getCheckinStats(this.selectedEventId)
+          this.stats = statsRes.data
         }
       } catch (e) {
         this.result = {

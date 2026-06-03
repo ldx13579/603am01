@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface CheckinRecordRepository extends JpaRepository<CheckinRecord, Long> {
     Optional<CheckinRecord> findByOrderId(Long orderId);
     List<CheckinRecord> findAllByOrderIdIn(List<Long> orderIds);
+    long countByOrderIdIn(List<Long> orderIds);
 }
