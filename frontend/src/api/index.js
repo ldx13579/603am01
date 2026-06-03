@@ -16,12 +16,47 @@ api.interceptors.request.use(config => {
   return config
 })
 
+let isRefreshing = false
+let pendingRequests = []
+
 api.interceptors.response.use(
   response => response,
-  error => {
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem('user')
-      window.location.href = '/#/login'
+  async error => {
+    const originalRequest = error.config
+    if (error.response && error.response.status === 401 && !originalRequest._retry) {
+      if (originalRequest.url === '/auth/refresh') {
+        localStorage.removeItem('user')
+        window.location.href = '/#/login'
+        return Promise.reject(error)
+      }
+      originalRequest._retry = true
+      if (!isRefreshing) {
+        isRefreshing = true
+        try {
+          const res = await api.post('/auth/refresh')
+          const newToken = res.data.token
+          const user = JSON.parse(localStorage.getItem('user'))
+          user.token = newToken
+          localStorage.setItem('user', JSON.stringify(user))
+          pendingRequests.forEach(cb => cb(newToken))
+          pendingRequests = []
+          originalRequest.headers['Authorization'] = 'Bearer ' + newToken
+          return api(originalRequest)
+        } catch (e) {
+          localStorage.removeItem('user')
+          window.location.href = '/#/login'
+          return Promise.reject(e)
+        } finally {
+          isRefreshing = false
+        }
+      } else {
+        return new Promise(resolve => {
+          pendingRequests.push(token => {
+            originalRequest.headers['Authorization'] = 'Bearer ' + token
+            resolve(api(originalRequest))
+          })
+        })
+      }
     }
     return Promise.reject(error)
   }
@@ -36,6 +71,9 @@ export default {
   },
   logout() {
     return api.post('/auth/logout')
+  },
+  refreshToken() {
+    return api.post('/auth/refresh')
   },
   getEvents() {
     return api.get('/events')

@@ -82,4 +82,19 @@ public class AuthController {
         }
         return ResponseEntity.ok("已退出登录");
     }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshToken(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(401).body("令牌不存在");
+        }
+        String oldToken = authHeader.substring(7);
+        String newToken = tokenService.refreshToken(oldToken);
+        if (newToken == null) {
+            return ResponseEntity.status(401).body("令牌已过期，请重新登录");
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("token", newToken);
+        return ResponseEntity.ok(result);
+    }
 }

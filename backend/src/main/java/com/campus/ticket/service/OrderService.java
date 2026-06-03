@@ -1,7 +1,9 @@
 package com.campus.ticket.service;
 
+import com.campus.ticket.entity.Event;
 import com.campus.ticket.entity.Order;
 import com.campus.ticket.entity.TicketType;
+import com.campus.ticket.repository.EventRepository;
 import com.campus.ticket.repository.OrderRepository;
 import com.campus.ticket.repository.TicketTypeRepository;
 import org.springframework.stereotype.Service;
@@ -17,10 +19,15 @@ import java.util.UUID;
 public class OrderService {
     private final OrderRepository orderRepository;
     private final TicketTypeRepository ticketTypeRepository;
+    private final EventRepository eventRepository;
+    private final EmailService emailService;
 
-    public OrderService(OrderRepository orderRepository, TicketTypeRepository ticketTypeRepository) {
+    public OrderService(OrderRepository orderRepository, TicketTypeRepository ticketTypeRepository,
+                        EventRepository eventRepository, EmailService emailService) {
         this.orderRepository = orderRepository;
         this.ticketTypeRepository = ticketTypeRepository;
+        this.eventRepository = eventRepository;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -80,6 +87,8 @@ public class OrderService {
             ticketType.setStock(ticketType.getStock() + order.getQuantity());
             ticketTypeRepository.save(ticketType);
         }
+
+        sendCancelNotification(order, ticketType, "用户主动取消");
     }
 
     @Transactional
@@ -97,10 +106,20 @@ public class OrderService {
                 ticketType.setStock(ticketType.getStock() + order.getQuantity());
                 ticketTypeRepository.save(ticketType);
             }
+
+            sendCancelNotification(order, ticketType, "超时未支付，系统自动取消");
         }
 
         if (!expiredOrders.isEmpty()) {
             System.out.println("[订单超时] 已取消 " + expiredOrders.size() + " 个超时订单并恢复库存");
         }
+    }
+
+    private void sendCancelNotification(Order order, TicketType ticketType, String reason) {
+        Event event = null;
+        if (ticketType != null) {
+            event = eventRepository.findById(ticketType.getEventId()).orElse(null);
+        }
+        emailService.sendOrderCancelledEmail(order, event, ticketType, reason);
     }
 }
